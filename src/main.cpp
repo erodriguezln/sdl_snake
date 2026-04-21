@@ -20,11 +20,14 @@ double deltaTime;
 
 float currentDistance = 0.0;
 
-int tileSize = 100;
+int tileSize = 50;
 
 // temp
 SDL_FRect rectangle = {
-    static_cast<float>(SCREEN_WIDTH) / 2 - 50, static_cast<float>(SCREEN_HEIGHT) / 2 - 50, 100.0, 100.0
+    static_cast<float>(SCREEN_WIDTH) / 2 - static_cast<float>(tileSize) / 2,
+    static_cast<float>(SCREEN_HEIGHT) / 2 - static_cast<float>(tileSize) /2,
+    static_cast<float>(tileSize),
+    static_cast<float>(tileSize)
 };
 std::vector<SDL_FRect> body = {rectangle};
 
@@ -45,9 +48,9 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
 
     // TODO: temp just testing
     body.push_back(body[0]);
-    body[1].x += 100;
+    body[1].x += static_cast<float>(tileSize);
     body.push_back(body[1]);
-    body[2].x += 100;
+    body[2].x += static_cast<float>(tileSize);
     // rectangle = {SCREEN_WIDTH/2, SCREEN_HEIGHT/2, 100.0, 100.0};
 
     return SDL_APP_CONTINUE;
@@ -67,9 +70,6 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
         SDL_FRect lastPosition = body[0];
         body[0].x += tileSize * xDirection;
         body[0].y += tileSize * yDirection;
-
-        SDL_SetRenderDrawColor(renderer, 255, 255, 255,SDL_ALPHA_OPAQUE);
-        SDL_RenderRect(renderer, &body[0]);
 
         for (size_t i = 1; i < body.size(); ++i) {
             SDL_FRect& element = body[i];
