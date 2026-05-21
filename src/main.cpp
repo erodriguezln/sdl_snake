@@ -1,4 +1,4 @@
-﻿#define SDL_MAIN_USE_CALLBACKS
+#define SDL_MAIN_USE_CALLBACKS
 #include <SDL3/SDL_main.h>
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_timer.h>
@@ -14,6 +14,8 @@ SDL_Renderer *renderer;
 float speed = 300;
 float xDirection = -1.0;
 float yDirection = 0;
+float lastXDirection = -1.0;
+float lastYDirection = 0;
 int SCREEN_WIDTH = 800;
 int SCREEN_HEIGHT = 800;
 
@@ -60,16 +62,22 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
         return SDL_APP_FAILURE;
     }
 
-    if (!SDL_CreateWindowAndRenderer("SDL_Window", SCREEN_WIDTH, SCREEN_HEIGHT, 0, &window, &renderer)) {
+    if (!SDL_CreateWindowAndRenderer("Snakeeeeeeeeeeeeeee", SCREEN_WIDTH, SCREEN_HEIGHT, 0, &window, &renderer)) {
         SDL_Log("Couldn't create window/renderer: %s", SDL_GetError());
         return SDL_APP_FAILURE;
     }
 
+    // Seed the random number generator
+    srand(static_cast<unsigned int>(SDL_GetTicks()));
+
     for (size_t i = 0; i < CellsInARow; i++) {
         for (size_t j = 0; j < CellsInARow; j++) {
-            freeCells.insert({i * cellSize, j * cellSize});
+            freeCells.insert({static_cast<int>(i * cellSize), static_cast<int>(j * cellSize)});
         }
     }
+
+    // Erase the initial snake head position so the fruit doesn't spawn on it
+    freeCells.erase({static_cast<int>(rectangle.x), static_cast<int>(rectangle.y)});
 
     cellIterator = freeCells.begin();
     std::advance(cellIterator, rand() % freeCells.size());
@@ -108,13 +116,28 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
     // }
 
     if (currentDistance >= cellSize) {
-        SDL_FRect lastPosition = body[0];
-        body[0].x += cellSize * xDirection;
-        body[0].y += cellSize * yDirection;
+        // Update last movement direction to prevent double-press bug
+        lastXDirection = xDirection;
+        lastYDirection = yDirection;
 
-        if (body[0].x == fruit.x && body[0].y == fruit.y) {
-            // solo se elimina espacio que utiliza cabeza y no se libera cola ya que esta crece.
-            freeCells.erase({body[0].x, body[0].y});
+        SDL_FRect lastPosition = body[0];
+        SDL_FRect nextPosition = body[0];
+        nextPosition.x += cellSize * xDirection;
+        nextPosition.y += cellSize * yDirection;
+
+        bool willEatFruit = (static_cast<int>(nextPosition.x) == static_cast<int>(fruit.x) && 
+                             static_cast<int>(nextPosition.y) == static_cast<int>(fruit.y));
+
+        body[0] = nextPosition;
+
+        if (willEatFruit) {
+            // only the space occupied by the head is freed, not the tail, as it grows
+            freeCells.erase({static_cast<int>(body[0].x), static_cast<int>(body[0].y)});
+
+            if (freeCells.empty()) {
+                SDL_Log("You win!");
+                return SDL_APP_SUCCESS;
+            }
 
             cellIterator = freeCells.begin();
             std::advance(cellIterator, rand() % freeCells.size());
@@ -123,15 +146,13 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
             fruit.x = fx;
             fruit.y = fy;
 
-            SDL_FRect copyLast = body.back();
-            copyLast.x += cellSize;
-            body.push_back(copyLast);
+            SDL_Log("Fruit at: %f, %f", fruit.x, fruit.y);
 
-            SDL_SetRenderDrawColor(renderer, 0, 255, 0,SDL_ALPHA_OPAQUE);
-            SDL_RenderFillRect(renderer, &fruit);
+            // Append a new segment, the movement loop below will position it correctly
+            body.push_back(body.back());
         } else {
-            freeCells.erase({body[0].x, body[0].y});
-            freeCells.insert({body.back().x, body.back().y});
+            freeCells.erase({static_cast<int>(body[0].x), static_cast<int>(body[0].y)});
+            freeCells.insert({static_cast<int>(body.back().x), static_cast<int>(body.back().y)});
         }
 
 
@@ -144,23 +165,19 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
             element.y = lastPosition.y;
 
             lastPosition = lastChildPosition;
-            SDL_SetRenderDrawColor(renderer, 255, 255, 255,SDL_ALPHA_OPAQUE);
-            SDL_RenderFillRect(renderer, &element);
-
-            SDL_SetRenderDrawColor(renderer, 0, 255, 0,SDL_ALPHA_OPAQUE);
-            SDL_RenderFillRect(renderer, &fruit);
         }
         currentDistance -= cellSize;
-    } else {
-        for (SDL_FRect &element: body) {
-            SDL_SetRenderDrawColor(renderer, 255, 255, 255,SDL_ALPHA_OPAQUE);
-            SDL_RenderFillRect(renderer, &element);
-
-            SDL_SetRenderDrawColor(renderer, 0, 255, 0,SDL_ALPHA_OPAQUE);
-            SDL_RenderFillRect(renderer, &fruit);
-        }
     }
 
+    // Render snake body
+    SDL_SetRenderDrawColor(renderer, 255, 255, 255, SDL_ALPHA_OPAQUE);
+    for (const SDL_FRect &element : body) {
+        SDL_RenderFillRect(renderer, &element);
+    }
+
+    // Render fruit
+    SDL_SetRenderDrawColor(renderer, 0, 255, 0, SDL_ALPHA_OPAQUE);
+    SDL_RenderFillRect(renderer, &fruit);
 
     SDL_RenderPresent(renderer);
 
@@ -199,7 +216,7 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event) {
                 break;
         }
 
-        bool isOpposite = (newX == -xDirection && newY == -yDirection);
+        bool isOpposite = (newX == -lastXDirection && newY == -lastYDirection);
 
         if (body.size() == 1 || !isOpposite) {
             xDirection = newX;
