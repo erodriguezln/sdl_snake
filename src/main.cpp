@@ -12,15 +12,13 @@ struct AppState {
     SDL_Renderer *renderer = nullptr;
 
     float speed = 300.0f;
-    float xDirection = -1.0f;
-    float yDirection = 0.0f;
-    float lastXDirection = -1.0f;
-    float lastYDirection = 0.0f;
+    SDL_FPoint direction = { -1.0f, 0.0f };
+    SDL_FPoint lastDirection = { -1.0f, 0.0f };
 
-    const int SCREEN_WIDTH = 800;
-    const int SCREEN_HEIGHT = 800;
+    const int screenWidth = 800;
+    const int screenHeight = 800;
     const int cellSize = 50;
-    const int CellsInARow = SCREEN_WIDTH / cellSize;
+    const int cellsInARow = screenWidth / cellSize;
 
     Uint64 lastTime = 0;
     double deltaTime = 0.0;
@@ -30,7 +28,7 @@ struct AppState {
     std::set<std::pair<int, int>> freeCells;
 
     SDL_FRect gridTile;
-    SDL_FRect rectangle;
+    SDL_FRect snakeHead;
     std::vector<SDL_FRect> body;
     SDL_FRect fruit;
 
@@ -44,14 +42,14 @@ struct AppState {
             static_cast<float>(cellSize)
         };
 
-        rectangle = {
-            static_cast<float>(SCREEN_WIDTH) / 2.0f,
-            static_cast<float>(SCREEN_HEIGHT) / 2.0f,
+        snakeHead = {
+            static_cast<float>(screenWidth) / 2.0f,
+            static_cast<float>(screenHeight) / 2.0f,
             static_cast<float>(cellSize),
             static_cast<float>(cellSize)
         };
 
-        body = { rectangle };
+        body = { snakeHead };
 
         fruit = {
             500.0f,
@@ -72,7 +70,7 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
         return SDL_APP_FAILURE;
     }
 
-    if (!SDL_CreateWindowAndRenderer("Snakeeeeeeeeeeeeeee", state->SCREEN_WIDTH, state->SCREEN_HEIGHT, 0, &state->window, &state->renderer)) {
+    if (!SDL_CreateWindowAndRenderer("Snakeeeeeeeeeeeeeee", state->screenWidth, state->screenHeight, 0, &state->window, &state->renderer)) {
         SDL_Log("Couldn't create window/renderer: %s", SDL_GetError());
         delete state;
         return SDL_APP_FAILURE;
@@ -81,14 +79,14 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
     // Seed the random number generator
     srand(static_cast<unsigned int>(SDL_GetTicks()));
 
-    for (size_t i = 0; i < state->CellsInARow; i++) {
-        for (size_t j = 0; j < state->CellsInARow; j++) {
+    for (size_t i = 0; i < state->cellsInARow; i++) {
+        for (size_t j = 0; j < state->cellsInARow; j++) {
             state->freeCells.insert({static_cast<int>(i * state->cellSize), static_cast<int>(j * state->cellSize)});
         }
     }
 
     // Erase the initial snake head position so the fruit doesn't spawn on it
-    state->freeCells.erase({static_cast<int>(state->rectangle.x), static_cast<int>(state->rectangle.y)});
+    state->freeCells.erase({static_cast<int>(state->snakeHead.x), static_cast<int>(state->snakeHead.y)});
 
     state->cellIterator = state->freeCells.begin();
     std::advance(state->cellIterator, rand() % state->freeCells.size());
@@ -118,13 +116,12 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
 
     if (state->currentDistance >= state->cellSize) {
         // Update last movement direction to prevent double-press bug
-        state->lastXDirection = state->xDirection;
-        state->lastYDirection = state->yDirection;
+        state->lastDirection = state->direction;
 
         SDL_FRect lastPosition = state->body[0];
         SDL_FRect nextPosition = state->body[0];
-        nextPosition.x += state->cellSize * state->xDirection;
-        nextPosition.y += state->cellSize * state->yDirection;
+        nextPosition.x += state->cellSize * state->direction.x;
+        nextPosition.y += state->cellSize * state->direction.y;
 
         bool willEatFruit = (static_cast<int>(nextPosition.x) == static_cast<int>(state->fruit.x) && 
                              static_cast<int>(nextPosition.y) == static_cast<int>(state->fruit.y));
@@ -193,37 +190,31 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event) {
     }
 
     if (event->type == SDL_EVENT_KEY_DOWN) {
-        float newX = state->xDirection;
-        float newY = state->yDirection;
+        SDL_FPoint newDirection = state->direction;
 
         switch (event->key.scancode) {
             case SDL_SCANCODE_ESCAPE:
                 return SDL_APP_SUCCESS;
             case SDL_SCANCODE_W:
-                newY = -1;
-                newX = 0;
+                newDirection = { 0.0f, -1.0f };
                 break;
             case SDL_SCANCODE_S:
-                newY = 1;
-                newX = 0;
+                newDirection = { 0.0f, 1.0f };
                 break;
             case SDL_SCANCODE_A:
-                newY = 0;
-                newX = -1;
+                newDirection = { -1.0f, 0.0f };
                 break;
             case SDL_SCANCODE_D:
-                newY = 0;
-                newX = 1;
+                newDirection = { 1.0f, 0.0f };
                 break;
             default:
                 break;
         }
 
-        bool isOpposite = (newX == -state->lastXDirection && newY == -state->lastYDirection);
+        bool isOpposite = (newDirection.x == -state->lastDirection.x && newDirection.y == -state->lastDirection.y);
 
         if (state->body.size() == 1 || !isOpposite) {
-            state->xDirection = newX;
-            state->yDirection = newY;
+            state->direction = newDirection;
         }
     }
 
